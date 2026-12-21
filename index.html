@@ -257,18 +257,27 @@
       border: 1px solid #1f5c47;
       vertical-align: middle;
     }
-    .imdb-rating {
-      display: inline-block;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 1px 7px;
-      border-radius: 4px;
-      margin-left: 6px;
-      background-color: #362a0b;
-      color: #f5c518;
-      border: 1px solid #6b5212;
-      vertical-align: middle;
-    }
+ .imdb-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 4px;
+  margin-left: 6px;
+  background-color: #362a0b;
+  color: #f5c518;
+  border: 1px solid #6b5212;
+  vertical-align: middle;
+  text-decoration: none;
+  cursor: pointer;
+}
+.imdb-rating:hover {
+  background-color: #f5c518;
+  color: #111;
+  border-color: #f5c518;
+}
     .imdb-find-btn {
   display: inline-block;
   font-size: 11px;
@@ -2912,35 +2921,102 @@
       renderImdbBadges();
     });
   }
-  (function addTempImdbButtons() {
+document.querySelectorAll('.imdb-find-btn').forEach(b => b.remove());
+
+function getCleanImdbQuery(el) {
+  const origEl = el.querySelector('.orig-title');
+  const rawOrig = origEl ? origEl.textContent.trim() : '';
+  return rawOrig.replace(/\s*[—-]\s*(Season|Ep\.).*$/i, '').trim();
+}
+
+function renderImdbBadges() {
+  const map = getImdbScoresMap();
   document.querySelectorAll('.item').forEach(el => {
+    const id = el.dataset.id;
     const info = el.querySelector('.info');
-    const origEl = info && info.querySelector('.orig-title');
-    if (!info || !origEl || info.querySelector('.imdb-find-btn')) return;
+    const anchor = info && (info.querySelector('.tmdb-rating') || info.querySelector('.badge'));
+    if (!info || !anchor) return;
 
-    const rawOrig = origEl.textContent.trim();
-    const cleanQuery = rawOrig
-      .replace(/\s*[—-]\s*(Season|Ep\.).*$/i, '')
-      .trim();
+    const cleanQuery = getCleanImdbQuery(el);
+    let badge = info.querySelector('.imdb-rating');
+    if (!badge || badge.tagName !== 'A') {
+      const link = document.createElement('a');
+      link.className = 'imdb-rating';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      if (badge) badge.replaceWith(link);
+      else anchor.insertAdjacentElement('afterend', link);
+      badge = link;
 
-    const link = document.createElement('a');
-    link.className = 'imdb-find-btn';
-    link.href = `https://www.imdb.com/find/?q=${encodeURIComponent(cleanQuery)}`;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = 'IMDb ↗';
-    link.title = `Шукати "${cleanQuery}" на IMDb (клік також копіює назву)`;
+      badge.addEventListener('click', () => {
+        const q = badge.dataset.query || '';
+        if (q && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(q).catch(() => {});
+        }
+      });
+    }
 
-    link.addEventListener('click', () => {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(cleanQuery).catch(() => {});
-      }
-    });
+    const raw = map[id];
+    const num = typeof raw === 'number' ? raw : parseFloat(raw);
+    const scoreText = Number.isFinite(num) ? `${num.toFixed(1)}/10` : '—';
+    badge.dataset.query = cleanQuery;
+    badge.href = `https://www.imdb.com/find/?q=${encodeURIComponent(cleanQuery)}`;
+    badge.textContent = `IMDb ${scoreText} ↗`;
+    badge.title = `IMDb ${scoreText} — відкрити пошук "${cleanQuery}" (клік копіює назву)`;
+  });
+}
 
+renderImdbBadges();
+
+const TITLES_STORAGE_KEY = 'marvel_custom_titles_v1';
+let customTitles = {};
+try { customTitles = JSON.parse(localStorage.getItem(TITLES_STORAGE_KEY) || '{}'); } catch (e) {}
+
+function applyCustomTitles() {
+  document.querySelectorAll('.item').forEach(el => {
+    const id = el.dataset.id;
+    const titleEl = el.querySelector('.info .title');
+    if (!id || !titleEl) return;
+
+    if (!titleEl.dataset.defaultTitle) {
+      titleEl.dataset.defaultTitle = titleEl.textContent.trim();
+    }
+    const savedTitle = customTitles[id];
+    titleEl.textContent = (typeof savedTitle === 'string' && savedTitle.trim())
+      ? savedTitle.trim()
+      : titleEl.dataset.defaultTitle;
+
+    const cb = el.querySelector('input[type="checkbox"]');
+    if (cb) cb.setAttribute('aria-label', titleEl.textContent);
+
+    if (!titleEl.dataset.editableBound) {
+      titleEl.dataset.editableBound = '1';
+      titleEl.title = 'Натисни, щоб змінити назву (порожнє поле — скинути)';
+      titleEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const current = titleEl.textContent.trim();
+        const next = prompt('Нова назва (залиш порожнім, щоб повернути стандартну):', current);
+        if (next === null) return;
+
+        const trimmed = next.trim();
+        if (!trimmed || trimmed === titleEl.dataset.defaultTitle) {
+          delete customTitles[id];
+        } else {
+          customTitles[id] = trimmed;
+        }
+        try { localStorage.setItem(TITLES_STORAGE_KEY, JSON.stringify(customTitles)); } catch (err) {}
+        applyCustomTitles();
+      });
+    }
+  });
+}
+
+applyCustomTitles();
     const anchor = info.querySelector('.imdb-rating') || info.querySelector('.tmdb-rating') || origEl;
     anchor.insertAdjacentElement('afterend', link);
   });
 })();
+  
 </script>
 </body>
 </html>
