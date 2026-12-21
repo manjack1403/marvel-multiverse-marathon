@@ -1,84 +1,77 @@
-name: Update IMDb Scores
-
-on:
-  workflow_dispatch:
-  schedule:
-    - cron: "0 6 1 * *" # 1-ше число кожного місяця о 06:00 UTC
-
-permissions:
-  contents: write
-
-jobs:
-  update-imdb:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Fetch IMDb scores safely
+- name: Fetch IMDb scores safely
         env:
           OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
         run: |
           python - <<'EOF'
-          import json, os, time, urllib.request
+          import json, os, time, urllib.parse, urllib.request
 
           api_key = os.environ.get("OMDB_API_KEY", "").strip()
           if not api_key:
               raise SystemExit("Missing OMDB_API_KEY secret")
 
-          path = "imdb_scores.json"
-          with open(path, "r", encoding="utf-8-sig") as f:
+          scores_path = "imdb_scores.json"
+          catalog_path = "marvel_v5_titles.json"
+
+          with open(scores_path, "r", encoding="utf-8-sig") as f:
               scores = json.load(f)
 
-          # Додай сюди проблемні IMDb ID у форматі "tt1234567"
-          skip_ids = set()
+          with open(catalog_path, "r", encoding="utf-8-sig") as f:
+              catalog = json.load(f)
+
+          # Проблемні ключі, які захищаємо від автоматичного перезапису
+          skip_keys = {
+              "m_13", "m_47", "m_73", "m_92", "m_114", "m_124",
+              "m_132", "m_136", "m_140", "m_143", "m_144", "m_146",
+          }
+
+          # Опційно: мапа перевірених (англійська назва, рік, тип) для ключів без imdb_id
+          # Заповнюй лише ті ключі, де хочеш дозволити автооновлення через OMDb
+          title_map = {}
 
           changed = 0
-          for key, value in list(scores.items()):
-              imdb_id = value.get("imdb_id") if isinstance(value, dict) else None
-              if not imdb_id or imdb_id in skip_ids:
+          skipped = 0
+
+          for key, current_value in list(scores.items()):
+              if key in skip_keys:
+                  skipped += 1
                   continue
 
-              url = f"https://www.omdbapi.com/?apikey={api_key}&i={imdb_id}"
+              meta = title_map.get(key)
+              if not meta:
+                  continue
+
+              eng_title, year, omdb_type = meta
+              params = urllib.parse.urlencode({
+                  "apikey": api_key,
+                  "t": eng_title,
+                  "y": year,
+                  "type": omdb_type,
+              })
+              url = f"https://www.omdbapi.com/?{params}"
+
               try:
                   with urllib.request.urlopen(url, timeout=15) as resp:
                       data = json.loads(resp.read().decode("utf-8"))
               except Exception:
                   continue
 
-              rating_raw = data.get("imdbRating")
+              if data.get("Response") != "True":
+                  continue
+
               try:
-                  rating = float(rating_raw)
+                  rating = float(data.get("imdbRating"))
               except (TypeError, ValueError):
                   continue
 
-              if data.get("Response") == "True" and 0.0 <= rating <= 10.0:
-                  if isinstance(value, dict):
-                      if value.get("imdb") != rating:
-                          value["imdb"] = rating
-                          changed += 1
-                  else:
-                      if value != rating:
-                          scores[key] = rating
-                          changed += 1
+              if 0.0 <= rating <= 10.0 and scores.get(key) != rating:
+                  scores[key] = rating
+                  changed += 1
+
               time.sleep(0.15)
 
-          with open(path, "w", encoding="utf-8") as f:
-              json.dump(scores, f, ensure_ascii=False, indent=2)
+          with open(scores_path, "w", encoding="utf-8") as f:
+              json.dump(scores, f, ensure_ascii=False, indent=4)
               f.write("\n")
 
-          print(f"Updated entries: {changed}")
+          print(f"Skipped protected keys: {skipped} | Updated entries: {changed}")
           EOF
-
-      - name: Commit changes if any
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add imdb_scores.json
-          git diff --cached --quiet || git commit -m "Chore: monthly IMDb scores update"
-          git push
