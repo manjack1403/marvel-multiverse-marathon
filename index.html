@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%23e62429'/><text x='32' y='43' font-size='32' font-weight='900' text-anchor='middle' fill='white' font-family='Arial'>M</text></svg>">
-  <title>Повний Марафон Marvel (1998–2026) — v6.2</title>
+  <title>Повний Марафон Marvel (1998–2026) — v6.3</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -300,6 +300,37 @@
     body.editor-mode .item .info .title { cursor: pointer; }
     body.editor-mode .item .info .title:hover { color: #ffd54f; text-decoration: underline; text-underline-offset: 3px; }
 
+
+    .user-rating {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      margin-top: 6px;
+      user-select: none;
+    }
+    .star-btn {
+      background: transparent;
+      border: none;
+      padding: 0 2px;
+      font-size: 17px;
+      line-height: 1;
+      color: #4b5060;
+      cursor: pointer;
+      transition: transform 0.12s ease, color 0.12s ease;
+    }
+    .star-btn:hover,
+    .star-btn.hovered {
+      color: #ffd54f;
+      transform: scale(1.12);
+    }
+    .star-btn.active {
+      color: #ffb300;
+    }
+    .user-rating-label {
+      font-size: 11.5px;
+      color: #9aa0a6;
+      margin-left: 6px;
+    }
   </style>
 </head>
 <body>
@@ -3058,6 +3089,71 @@ document.querySelectorAll('.imdb-find-btn').forEach(b => b.remove());
   }
 
   applyCustomTitles();
+
+  (function initUserStarRatings() {
+    const USER_RATINGS_KEY = 'marvel_user_ratings_v1';
+    let userRatings = {};
+    try {
+      userRatings = JSON.parse(localStorage.getItem(USER_RATINGS_KEY) || '{}');
+    } catch (e) {}
+
+    function saveUserRatings() {
+      try {
+        localStorage.setItem(USER_RATINGS_KEY, JSON.stringify(userRatings));
+      } catch (e) {}
+    }
+
+    function syncStars(id, buttons, label) {
+      const val = Number(userRatings[id]) || 0;
+      buttons.forEach((btn, idx) => btn.classList.toggle('active', idx < val));
+      label.textContent = val ? `Моя оцінка: ${val}/5` : 'Без оцінки';
+    }
+
+    document.querySelectorAll('.item').forEach(el => {
+      const id = el.dataset.id;
+      const info = el.querySelector('.info');
+      if (!id || !info || info.querySelector('.user-rating')) return;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'user-rating';
+
+      const label = document.createElement('span');
+      label.className = 'user-rating-label';
+
+      const buttons = [];
+      for (let s = 1; s <= 5; s++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'star-btn';
+        btn.textContent = '★';
+        btn.setAttribute('aria-label', `Оцінити на ${s} з 5`);
+
+        btn.addEventListener('mouseenter', () => {
+          buttons.forEach((b, idx) => b.classList.toggle('hovered', idx < s));
+        });
+        btn.addEventListener('mouseleave', () => {
+          buttons.forEach(b => b.classList.remove('hovered'));
+        });
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          if (userRatings[id] === s) {
+            delete userRatings[id];
+          } else {
+            userRatings[id] = s;
+          }
+          saveUserRatings();
+          syncStars(id, buttons, label);
+        });
+
+        buttons.push(btn);
+        wrap.appendChild(btn);
+      }
+
+      wrap.appendChild(label);
+      info.appendChild(wrap);
+      syncStars(id, buttons, label);
+    });
+  })();
 </script>
 </body>
 </html>
