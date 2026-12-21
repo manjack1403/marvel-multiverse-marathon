@@ -30,7 +30,7 @@ jobs:
               raise SystemExit("Missing OMDB_API_KEY secret")
 
           path = "imdb_scores.json"
-          with open(path, "r", encoding="utf-8") as f:
+          with open(path, "r", encoding="utf-8-sig") as f:
               scores = json.load(f)
 
           # Проблемні ID, які поки не перезаписуємо автоматично
