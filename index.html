@@ -332,6 +332,74 @@
       color: #9aa0a6;
       margin-left: 6px;
     }
+
+    .scroll-btn {
+      position: fixed;
+      right: 24px;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: #1e2028;
+      color: #e4e6eb;
+      border: 1px solid #343846;
+      font-size: 18px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 50;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+      transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+    }
+    .scroll-btn:hover {
+      background: #e62429;
+      border-color: #e62429;
+      color: #ffffff;
+      transform: translateY(-2px);
+    }
+    .scroll-btn.top {
+      top: 24px;
+    }
+    .scroll-btn.bottom {
+      bottom: 24px;
+    }
+    .scroll-btn.hidden-btn {
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.9);
+    }
+
+    .my-rating {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 4px;
+      margin-left: 6px;
+      background-color: #2b1416;
+      color: #ff8a80;
+      border: 1px solid #6b2429;
+      vertical-align: middle;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .my-rating:hover {
+      background-color: #e62429;
+      color: #ffffff;
+      border-color: #e62429;
+    }
+    .my-rating.empty {
+      background-color: #1f222a;
+      color: #9aa0a6;
+      border-color: #343846;
+    }
+    .my-rating.empty:hover {
+      background-color: #2c313d;
+      color: #ffffff;
+      border-color: #4f566b;
+    }
   </style>
 </head>
 <body>
@@ -347,9 +415,11 @@
     <button class="active" data-filter="all">Усі проєкти</button>
     <button data-filter="unwatched">Непереглянуті</button>
     <button data-filter="mcu">Лише Marvel</button>
+    <button data-filter="mcu-series">Серіали Marvel</button>
+    <button data-filter="mcu-movies">Фільми Marvel</button>
     <button data-filter="other">Fox / Sony / Інші</button>
     <input type="search" id="search" placeholder="Пошук за назвою або роком...">
-    <label class="file-label" for="imdbJsonInput" title="Імпортувати imdb_scores.json">Імпорт IMDb JSON</label><input type="file" id="imdbJsonInput" accept=".json" style="display:none"><button id="editorBtn" title="Увімкнути/вимкнути режим редагування назв за кодом">Редактор</button><button id="clearImdbBtn" title="Очистити імпортовані оцінки IMDb">Очистити IMDb</button><button id="resetBtn" title="Скинути прогрес">Скинути</button>
+    <button id="editorBtn" title="Увімкнути/вимкнути режим редагування назв за кодом">Редактор</button>
   </div>
 </header>
 <input type="file" id="posterPicker" accept="image/*" style="display:none">
@@ -2574,6 +2644,8 @@
   </div>
 </section>
 
+<button id="scrollTopBtn" class="scroll-btn top hidden-btn" title="Прокрутити вгору" aria-label="Прокрутити вгору">▲</button>
+<button id="scrollBottomBtn" class="scroll-btn bottom" title="Прокрутити вниз" aria-label="Прокрутити вниз">▼</button>
 <script>
   const STORAGE_KEY = 'marvel_marathon_v1';
   let saved = {};
@@ -2679,10 +2751,13 @@
     items.forEach(el => {
       const checked = el.querySelector('input').checked;
       const studio = el.dataset.studio;
+      const pType = (el.querySelector('.poster .p-type')?.textContent || '').trim().toUpperCase();
       const text = el.textContent.toLowerCase();
       let show = true;
       if (activeFilter === 'unwatched' && checked) show = false;
       if (activeFilter === 'mcu' && studio !== 'mcu') show = false;
+      if (activeFilter === 'mcu-series' && (studio !== 'mcu' || pType !== 'СЕРІАЛ')) show = false;
+      if (activeFilter === 'mcu-movies' && (studio !== 'mcu' || pType !== 'ФІЛЬМ')) show = false;
       if (activeFilter === 'other' && studio !== 'other') show = false;
       if (q && !text.includes(q)) show = false;
       el.classList.toggle('hidden', !show);
@@ -2704,7 +2779,8 @@
 
   searchEl.addEventListener('input', applyFilters);
 
-  document.getElementById('resetBtn').addEventListener('click', () => {
+  const resetBtn = document.getElementById('resetBtn');
+  if (resetBtn) resetBtn.addEventListener('click', () => {
     if (!confirm('Скинути всі відмітки перегляду?')) return;
     saved = {};
     try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
@@ -2950,7 +3026,9 @@
     } catch (e) {}
   }
 
-  autoLoadImdbJson();
+  if (location.protocol !== 'file:') {
+    autoLoadImdbJson();
+  }
 
   const imdbInput = document.getElementById('imdbJsonInput');
   if (imdbInput) {
@@ -3091,7 +3169,7 @@ document.querySelectorAll('.imdb-find-btn').forEach(b => b.remove());
 
   applyCustomTitles();
 
-  (function initUserStarRatings() {
+  (function initUserTenPointRatings() {
     const USER_RATINGS_KEY = 'marvel_user_ratings_v1';
     let userRatings = {};
     try {
@@ -3104,56 +3182,91 @@ document.querySelectorAll('.imdb-find-btn').forEach(b => b.remove());
       } catch (e) {}
     }
 
-    function syncStars(id, buttons, label) {
+    function syncBadge(id, badge) {
       const val = Number(userRatings[id]) || 0;
-      buttons.forEach((btn, idx) => btn.classList.toggle('active', idx < val));
-      label.textContent = val ? `Моя оцінка: ${val}/5` : 'Без оцінки';
+      if (val >= 1 && val <= 10) {
+        badge.textContent = `Моя ${val}/10`;
+        badge.classList.remove('empty');
+        badge.title = `Моя оцінка: ${val}/10 (клік — змінити, порожнє поле — прибрати)`;
+      } else {
+        badge.textContent = 'Моя —/10';
+        badge.classList.add('empty');
+        badge.title = 'Натисни, щоб поставити власну оцінку від 1 до 10';
+      }
     }
 
     document.querySelectorAll('.item').forEach(el => {
       const id = el.dataset.id;
       const info = el.querySelector('.info');
-      if (!id || !info || info.querySelector('.user-rating')) return;
+      if (!id || !info) return;
 
-      const wrap = document.createElement('div');
-      wrap.className = 'user-rating';
+      // Прибираємо старі 5-зіркові блоки, якщо лишились
+      const oldStars = info.querySelector('.user-rating');
+      if (oldStars) oldStars.remove();
 
-      const label = document.createElement('span');
-      label.className = 'user-rating-label';
+      if (info.querySelector('.my-rating')) return;
 
-      const buttons = [];
-      for (let s = 1; s <= 5; s++) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'star-btn';
-        btn.textContent = '★';
-        btn.setAttribute('aria-label', `Оцінити на ${s} з 5`);
+      const anchor =
+        info.querySelector('.imdb-rating') ||
+        info.querySelector('.tmdb-rating') ||
+        info.querySelector('.badge');
+      if (!anchor) return;
 
-        btn.addEventListener('mouseenter', () => {
-          buttons.forEach((b, idx) => b.classList.toggle('hovered', idx < s));
-        });
-        btn.addEventListener('mouseleave', () => {
-          buttons.forEach(b => b.classList.remove('hovered'));
-        });
-        btn.addEventListener('click', e => {
-          e.stopPropagation();
-          if (userRatings[id] === s) {
-            delete userRatings[id];
-          } else {
-            userRatings[id] = s;
+      const badge = document.createElement('button');
+      badge.type = 'button';
+      badge.className = 'my-rating empty';
+
+      badge.addEventListener('click', e => {
+        e.stopPropagation();
+        const current = Number(userRatings[id]) || 0;
+        const input = prompt(
+          'Твоя оцінка від 1 до 10 (залиш порожнім, щоб прибрати):',
+          current ? String(current) : ''
+        );
+        if (input === null) return;
+
+        const trimmed = input.trim();
+        if (!trimmed) {
+          delete userRatings[id];
+        } else {
+          const num = parseInt(trimmed, 10);
+          if (!Number.isInteger(num) || num < 1 || num > 10 || String(num) !== trimmed) {
+            alert('Введи ціле число від 1 до 10.');
+            return;
           }
-          saveUserRatings();
-          syncStars(id, buttons, label);
-        });
+          userRatings[id] = num;
+        }
+        saveUserRatings();
+        syncBadge(id, badge);
+      });
 
-        buttons.push(btn);
-        wrap.appendChild(btn);
-      }
-
-      wrap.appendChild(label);
-      info.appendChild(wrap);
-      syncStars(id, buttons, label);
+      anchor.insertAdjacentElement('afterend', badge);
+      syncBadge(id, badge);
     });
+  })();
+
+  (function initScrollButtons() {
+    const topBtn = document.getElementById('scrollTopBtn');
+    const bottomBtn = document.getElementById('scrollBottomBtn');
+    if (!topBtn || !bottomBtn) return;
+
+    function updateScrollBtns() {
+      const y = window.scrollY || document.documentElement.scrollTop;
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      topBtn.classList.toggle('hidden-btn', y < 120);
+      bottomBtn.classList.toggle('hidden-btn', y >= maxScroll - 120 || maxScroll === 0);
+    }
+
+    topBtn.addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    bottomBtn.addEventListener('click', () => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+    });
+
+    window.addEventListener('scroll', updateScrollBtns, { passive: true });
+    window.addEventListener('resize', updateScrollBtns);
+    updateScrollBtns();
   })();
 </script>
 </body>
