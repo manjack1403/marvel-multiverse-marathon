@@ -400,6 +400,76 @@
       color: #ffffff;
       border-color: #4f566b;
     }
+
+    @media (max-width: 640px) {
+      body {
+        padding: 12px 10px 84px;
+      }
+      header {
+        position: static;
+        padding: 14px 14px;
+        border-radius: 12px;
+        margin-bottom: 16px;
+      }
+      h1 {
+        font-size: 18px;
+      }
+      .controls {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 4px;
+        gap: 6px;
+      }
+      .controls::-webkit-scrollbar {
+        display: none;
+      }
+      .controls button {
+        flex: 0 0 auto;
+        white-space: nowrap;
+        font-size: 12px;
+        padding: 6px 10px;
+      }
+      .controls input[type="search"] {
+        flex: 0 0 180px;
+        min-width: 140px;
+        font-size: 12px;
+      }
+      .item {
+        padding: 10px;
+        gap: 10px;
+        align-items: flex-start;
+      }
+      .poster {
+        width: 54px;
+        height: 80px;
+      }
+      .info {
+        font-size: 13.5px;
+        min-width: 0;
+      }
+      .badge,
+      .tmdb-rating,
+      .imdb-rating,
+      .my-rating {
+        margin-left: 0;
+        margin-right: 4px;
+        margin-top: 4px;
+      }
+      .scroll-btn {
+        right: 12px;
+        width: 40px;
+        height: 40px;
+        font-size: 15px;
+      }
+      .scroll-btn.top {
+        top: 12px;
+      }
+      .scroll-btn.bottom {
+        bottom: 14px;
+      }
+    }
   </style>
 </head>
 <body>
