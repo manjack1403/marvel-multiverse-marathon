@@ -1,4 +1,26 @@
-- name: Fetch IMDb scores safely
+name: Update IMDb Scores
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 1 * *"
+
+permissions:
+  contents: write
+
+jobs:
+  update-imdb:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch IMDb scores safely
         env:
           OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
         run: |
@@ -10,42 +32,38 @@
               raise SystemExit("Missing OMDB_API_KEY secret")
 
           scores_path = "imdb_scores.json"
-          catalog_path = "marvel_v5_titles.json"
+          ids_path = "imdb_ids.json"
 
           with open(scores_path, "r", encoding="utf-8-sig") as f:
               scores = json.load(f)
 
-          with open(catalog_path, "r", encoding="utf-8-sig") as f:
-              catalog = json.load(f)
+          imdb_ids = {}
+          if os.path.exists(ids_path):
+              with open(ids_path, "r", encoding="utf-8-sig") as f:
+                  imdb_ids = json.load(f)
 
-          # Проблемні ключі, які захищаємо від автоматичного перезапису
           skip_keys = {
               "m_13", "m_47", "m_73", "m_92", "m_114", "m_124",
               "m_132", "m_136", "m_140", "m_143", "m_144", "m_146",
           }
 
-          # Опційно: мапа перевірених (англійська назва, рік, тип) для ключів без imdb_id
-          # Заповнюй лише ті ключі, де хочеш дозволити автооновлення через OMDb
-          title_map = {}
-
           changed = 0
           skipped = 0
+          missing_id = 0
 
-          for key, current_value in list(scores.items()):
+          for key in list(scores.keys()):
               if key in skip_keys:
                   skipped += 1
                   continue
 
-              meta = title_map.get(key)
-              if not meta:
+              imdb_id = imdb_ids.get(key)
+              if not isinstance(imdb_id, str) or not imdb_id.strip().startswith("tt"):
+                  missing_id += 1
                   continue
 
-              eng_title, year, omdb_type = meta
               params = urllib.parse.urlencode({
                   "apikey": api_key,
-                  "t": eng_title,
-                  "y": year,
-                  "type": omdb_type,
+                  "i": imdb_id.strip(),
               })
               url = f"https://www.omdbapi.com/?{params}"
 
@@ -73,5 +91,17 @@
               json.dump(scores, f, ensure_ascii=False, indent=4)
               f.write("\n")
 
-          print(f"Skipped protected keys: {skipped} | Updated entries: {changed}")
+          print(
+              f"Skipped protected: {skipped} | "
+              f"Missing imdb_id: {missing_id} | "
+              f"Updated: {changed}"
+          )
           EOF
+
+      - name: Commit changes if any
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add imdb_scores.json
+          git diff --cached --quiet || git commit -m "Chore: monthly IMDb scores update"
+          git push
