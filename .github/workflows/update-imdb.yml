@@ -1,7 +1,9 @@
-name: Update IMDb Scores (Test)
+name: Update IMDb Scores
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "0 6 1 * *" # 1-ше число кожного місяця о 06:00 UTC
 
 permissions:
   contents: write
@@ -33,7 +35,7 @@ jobs:
           with open(path, "r", encoding="utf-8-sig") as f:
               scores = json.load(f)
 
-          # Проблемні ID, які поки не перезаписуємо автоматично
+          # Додай сюди проблемні IMDb ID у форматі "tt1234567"
           skip_ids = set()
 
           changed = 0
@@ -78,5 +80,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add imdb_scores.json
-          git diff --cached --quiet || git commit -m "Test: update IMDb scores safely"
+          git diff --cached --quiet || git commit -m "Chore: monthly IMDb scores update"
           git push
